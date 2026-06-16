@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+apscheduler
+python-dotenv
+pytz
+httpx
