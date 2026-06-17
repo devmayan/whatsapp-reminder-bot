@@ -20,14 +20,24 @@ def _process_due_reminders() -> None:
         phone = reminder["phone"]
         message = reminder["message"]
 
-        success = asyncio.run(send_template(phone, message))
-        if success:
-            database.mark_sent(reminder_id)
-            logger.info("Sent reminder %s to %s", reminder_id, phone)
-        else:
+        success, message_sid = asyncio.run(send_template(phone, message))
+        if not success:
             logger.error(
                 "Failed to send reminder %s to %s; will retry", reminder_id, phone
             )
+            continue
+
+        if message_sid:
+            database.mark_queued(reminder_id, message_sid)
+            logger.info(
+                "Reminder %s queued for %s (MessageSid=%s)",
+                reminder_id,
+                phone,
+                message_sid,
+            )
+        else:
+            database.mark_sent(reminder_id)
+            logger.info("Sent reminder %s to %s", reminder_id, phone)
 
 
 def start_scheduler() -> BackgroundScheduler:

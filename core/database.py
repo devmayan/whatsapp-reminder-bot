@@ -1,7 +1,6 @@
 import os
 import sqlite3
 from datetime import datetime
-from typing import Optional
 
 import pytz
 
@@ -29,15 +28,23 @@ def init_db() -> None:
             message TEXT NOT NULL,
             due_at TEXT NOT NULL,
             status TEXT DEFAULT 'pending',
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            message_sid TEXT
         )
         """
     )
+    cursor.execute("PRAGMA table_info(reminders)")
+    columns = {row[1] for row in cursor.fetchall()}
+    if "message_sid" not in columns:
+        cursor.execute("ALTER TABLE reminders ADD COLUMN message_sid TEXT")
     cursor.execute(
         "CREATE INDEX IF NOT EXISTS idx_reminders_phone_status ON reminders(phone, status)"
     )
     cursor.execute(
         "CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(status, due_at)"
+    )
+    cursor.execute(
+        "CREATE INDEX IF NOT EXISTS idx_reminders_message_sid ON reminders(message_sid)"
     )
     conn.commit()
     conn.close()
@@ -136,3 +143,52 @@ def mark_sent(reminder_id: int) -> None:
     )
     conn.commit()
     conn.close()
+
+
+def mark_queued(reminder_id: int, message_sid: str) -> None:
+    conn = _connect()
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        UPDATE reminders
+        SET status = 'queued', message_sid = ?
+        WHERE id = ?
+        """,
+        (message_sid, reminder_id),
+    )
+    conn.commit()
+    conn.close()
+
+
+def mark_sent_by_sid(message_sid: str) -> bool:
+    conn = _connect()
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        UPDATE reminders
+        SET status = 'sent'
+        WHERE message_sid = ? AND status = 'queued'
+        """,
+        (message_sid,),
+    )
+    updated = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return updated
+
+
+def reset_queued_by_sid(message_sid: str) -> bool:
+    conn = _connect()
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        UPDATE reminders
+        SET status = 'pending', message_sid = NULL
+        WHERE message_sid = ? AND status = 'queued'
+        """,
+        (message_sid,),
+    )
+    updated = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return updated

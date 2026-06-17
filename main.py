@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from core import database
 from core.scheduler import start_scheduler, stop_scheduler
+from routes.twilio_webhook import router as twilio_router
 from routes.webhook import router as webhook_router
 
 logging.basicConfig(
@@ -26,6 +27,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="WhatsApp Reminder Bot", lifespan=lifespan)
 app.include_router(webhook_router)
+app.include_router(twilio_router)
 
 
 @app.get("/")
